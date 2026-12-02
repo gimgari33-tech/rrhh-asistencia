@@ -40,6 +40,14 @@
     { legajo: "60260", nombre: "VIRE, NATALIA", jornada: 5 }
   ];
 
+  // Novedades del personal que el libro no muestra.
+  window.NOVEDADES = {
+    // Renglón vacío = licencia justificada (no descuenta horas).
+    licencias: { "3841": "Licencia por enfermedad" },
+    // Las horas de más se pagan como extras y NO van al banco de horas.
+    extrasPagadas: { "60260": "Reemplaza a Fabian Nuñez (enfermo)" }
+  };
+
   window.PLANILLAS = [
     {
       fecha: "2026-11-05", titulo: "Jueves 05/11", foto: "static/img/planillas/2026-11-05.jpg",

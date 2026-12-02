@@ -1,7 +1,7 @@
-(function () {
+﻿(function () {
   "use strict";
 
-  var STORAGE_KEY = "rrhh-asistencia-planillas-v2";
+  var STORAGE_KEY = "rrhh-asistencia-planillas-v3";
   var state = {
     mode: "demo",
     db: null,
@@ -643,7 +643,11 @@
       if (sheet.noVisibles.indexOf(emp.legajo) !== -1) return;
       var raw = sheet.registros[emp.legajo];
       var row = { legajo: emp.legajo, nombre: emp.nombre, jornada: emp.jornada, entrada: "—", salida: "—" };
-      if (!raw) {
+      var nov = window.NOVEDADES || { licencias: {}, extrasPagadas: {} };
+      if (!raw && nov.licencias[emp.legajo]) {
+        row.estado = "Médico"; row.horasTrabajadas = 0; row.diferencia = 0;
+        row.observacion = nov.licencias[emp.legajo] + ": ausencia justificada, no descuenta horas.";
+      } else if (!raw) {
         if (isFranco(emp.legajo, sheet)) {
           row.estado = "Franco"; row.horasTrabajadas = 0; row.diferencia = 0;
           row.observacion = "Renglón vacío: primer día libre de la semana, se toma como franco.";
@@ -666,6 +670,10 @@
           row.diferencia = roundHours(row.horasTrabajadas - emp.jornada);
           row.observacion = row.diferencia > 0 ? "Horas a favor (+" + row.diferencia + " h)."
             : row.diferencia < 0 ? "Horas en contra (" + row.diferencia + " h)." : "Jornada exacta.";
+          if (row.diferencia > 0 && nov.extrasPagadas[emp.legajo]) {
+            row.observacion = "Horas extra pagadas (+" + row.diferencia + " h). " + nov.extrasPagadas[emp.legajo] + ". No van al banco.";
+            row.diferencia = 0;
+          }
         }
       }
       rows.push(row);
