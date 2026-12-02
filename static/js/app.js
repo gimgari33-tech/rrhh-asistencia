@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "rrhh-asistencia-demo-v1";
+  var STORAGE_KEY = "rrhh-asistencia-planillas-v2";
   var state = {
     mode: "demo",
     db: null,
@@ -14,27 +14,21 @@
     filteredEmployeeId: null
   };
 
-  var demoSeed = {
-    employees: [
-      { id: "demo-ana", nombre: "Ana Pérez" },
-      { id: "demo-marcos", nombre: "Marcos Ruiz" },
-      { id: "demo-lucia", nombre: "Lucía Torres" },
-      { id: "demo-diego", nombre: "Diego López" }
-    ],
-    balances: {
-      "demo-ana": 6.5,
-      "demo-marcos": 3,
-      "demo-lucia": 0,
-      "demo-diego": 8.25
-    },
-    movements: [
-      { id: "demo-m1", empleadoId: "demo-ana", empleadoNombre: "Ana Pérez", tipo: "ACUMULACION", horas: 8.5, saldoResultante: 8.5, detalle: "Horas extra", fecha: "2026-10-28T10:30:00" },
-      { id: "demo-m2", empleadoId: "demo-ana", empleadoNombre: "Ana Pérez", tipo: "DEVOLUCION", horas: 2, saldoResultante: 6.5, detalle: "Compensación", fecha: "2026-10-30T09:00:00" },
-      { id: "demo-m3", empleadoId: "demo-marcos", empleadoNombre: "Marcos Ruiz", tipo: "ACUMULACION", horas: 3, saldoResultante: 3, detalle: "Cobertura de turno", fecha: "2026-10-31T15:15:00" },
-      { id: "demo-m4", empleadoId: "demo-diego", empleadoNombre: "Diego López", tipo: "ACUMULACION", horas: 8.25, saldoResultante: 8.25, detalle: "Horas extra", fecha: "2026-11-01T12:00:00" }
-    ],
-    attendance: []
-  };
+  function buildRealSeed() {
+    var empleados = window.EMPLEADOS_LOCAL || [];
+    var balances = {};
+    empleados.forEach(function (e) { balances["emp-" + e.legajo] = 0; });
+    return {
+      employees: empleados.map(function (e) {
+        return { id: "emp-" + e.legajo, legajo: e.legajo, nombre: e.nombre, jornada: e.jornada };
+      }),
+      balances: balances,
+      movements: [],
+      attendance: [],
+      appliedSheets: []
+    };
+  }
+  var demoSeed = buildRealSeed();
 
   function byId(id) {
     return document.getElementById(id);
@@ -57,10 +51,49 @@
     byId("mode-badge").textContent = state.mode === "demo" ? "DEMO LOCAL" : ((state.currentUser && state.currentUser.rol) || "FIRESTORE API");
     byId("mode-badge").classList.toggle("demo-badge", state.mode === "demo");
     var canManage = state.mode === "demo" || (state.currentUser && state.currentUser.rol === "SUPERADMIN");
+    state.canManage = Boolean(canManage);
     ["attendance-form", "employee-form", "movement-form"].forEach(function (formId) {
       byId(formId).classList.toggle("hidden", !canManage);
     });
+    document.querySelectorAll(".readonly-note").forEach(function (note) {
+      note.classList.toggle("hidden", Boolean(canManage));
+    });
+    setBusy(byId("login-submit"), false);
+    showMessage(byId("login-status"), "");
     render();
+  }
+
+  // Estado de carga en botones: deshabilita, anuncia y muestra spinner (CSS).
+  function setBusy(button, busy, busyLabel) {
+    if (!button) return;
+    if (busy) {
+      if (!button.dataset.label) button.dataset.label = button.textContent;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      if (busyLabel) button.textContent = busyLabel;
+    } else {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      if (button.dataset.label) {
+        button.textContent = button.dataset.label;
+        delete button.dataset.label;
+      }
+    }
+  }
+
+  function activatePanel(targetId) {
+    document.querySelectorAll(".nav-button").forEach(function (item) {
+      var isActive = item.dataset.target === targetId;
+      item.classList.toggle("active", isActive);
+      if (isActive) {
+        item.setAttribute("aria-current", "page");
+      } else {
+        item.removeAttribute("aria-current");
+      }
+    });
+    document.querySelectorAll(".panel").forEach(function (panel) {
+      panel.classList.toggle("hidden", panel.id !== targetId);
+    });
   }
 
   function deepCopy(value) {
@@ -87,7 +120,8 @@
       employees: state.employees,
       balances: state.balances,
       movements: state.movements,
-      attendance: state.attendance
+      attendance: state.attendance,
+      appliedSheets: state.appliedSheets || []
     }));
   }
 
@@ -115,8 +149,12 @@
       renderMovements();
     });
 
-    if (byId("load-real-sheet-btn")) {
-      byId("load-real-sheet-btn").addEventListener("click", loadRealSheet);
+    if (byId("sheet-select")) {
+      fillSheetSelect();
+      byId("sheet-select").addEventListener("change", loadRealSheet);
+    }
+    if (byId("apply-all-btn")) {
+      byId("apply-all-btn").addEventListener("click", applyAllSheets);
     }
     if (byId("upload-sheet-input")) {
       byId("upload-sheet-input").addEventListener("change", handleCustomSheetUpload);
@@ -130,12 +168,12 @@
 
     document.querySelectorAll(".nav-button").forEach(function (button) {
       button.addEventListener("click", function () {
-        document.querySelectorAll(".nav-button").forEach(function (item) {
-          item.classList.toggle("active", item === button);
-        });
-        document.querySelectorAll(".panel").forEach(function (panel) {
-          panel.classList.toggle("hidden", panel.id !== button.dataset.target);
-        });
+        activatePanel(button.dataset.target);
+      });
+    });
+    document.querySelectorAll("[data-goto]").forEach(function (link) {
+      link.addEventListener("click", function () {
+        activatePanel(link.dataset.goto);
       });
     });
   }
@@ -150,15 +188,21 @@
       state.auth.onAuthStateChanged(function (user) {
         if (!user) {
           state.currentUser = null;
+          setBusy(byId("login-submit"), false);
+          showMessage(byId("login-status"), "");
           setScreen(false);
           return;
         }
+        setBusy(byId("login-submit"), true, "Cargando datos…");
+        byId("login-status").textContent = "Validando acceso y cargando empleados…";
         loadBackendUser().then(function () {
           return loadBackendState();
         }).then(function () {
           showApplication((state.currentUser && state.currentUser.nombre) || user.email || "Usuario autenticado");
         }).catch(function (error) {
           setScreen(false);
+          setBusy(byId("login-submit"), false);
+          showMessage(byId("login-status"), "");
           showMessage(byId("login-error"), "No se pudo validar el acceso al backend: " + error.message, true);
           state.auth.signOut();
         });
@@ -215,8 +259,11 @@
       showMessage(byId("login-error"), "Firebase no está configurado; usá la demo pública.", true);
       return;
     }
+    showMessage(byId("login-error"), "");
+    setBusy(byId("login-submit"), true, "Ingresando…");
     state.auth.signInWithEmailAndPassword(byId("email").value.trim(), byId("password").value)
       .catch(function (error) {
+        setBusy(byId("login-submit"), false);
         showMessage(byId("login-error"), "No se pudo iniciar sesión: " + error.message, true);
       });
   }
@@ -240,6 +287,7 @@
     state.balances = data.balances;
     state.movements = data.movements;
     state.attendance = data.attendance || [];
+    state.appliedSheets = data.appliedSheets || [];
     state.filteredEmployeeId = null;
     showApplication("Demo pública");
   }
@@ -286,6 +334,10 @@
   }
 
   function render() {
+    // Estado vacío de Asistencia: sin empleados no hay a quién registrar.
+    var hasEmployees = state.employees.length > 0;
+    byId("empty-attendance").classList.toggle("hidden", hasEmployees || !state.canManage);
+    byId("attendance-form").classList.toggle("hidden", !hasEmployees || !state.canManage);
     renderEmployeeSelectors();
     renderSummary();
     renderBalances();
@@ -331,13 +383,14 @@
       var name = document.createElement("td");
       name.textContent = employee.nombre;
       var balance = document.createElement("td");
-      balance.className = "balance-cell";
+      balance.className = "balance-cell num";
       balance.textContent = formatHours(state.balances[employee.id] || 0);
       var action = document.createElement("td");
       var button = document.createElement("button");
       button.type = "button";
       button.className = "text-button";
       button.textContent = "Ver movimientos";
+      button.setAttribute("aria-label", "Ver movimientos de " + employee.nombre);
       button.addEventListener("click", function () {
         state.filteredEmployeeId = employee.id;
         byId("movement-heading").textContent = "Movimientos de " + employee.nombre;
@@ -372,14 +425,17 @@
       date.textContent = formatDate(movement.fecha);
       var name = document.createElement("td");
       name.textContent = movement.empleadoNombre || (employeeById[movement.empleadoId] || {}).nombre || "Empleado";
+      var isReturn = movement.tipo === "DEVOLUCION";
       var type = document.createElement("td");
-      type.textContent = movement.tipo === "DEVOLUCION" ? "Devolución" : "Acumulación";
-      type.className = movement.tipo === "DEVOLUCION" ? "movement-return" : "movement-add";
+      type.appendChild(createBadge(isReturn ? "Devolución" : "Acumulación", isReturn ? "warning" : "success"));
       var hours = document.createElement("td");
-      hours.textContent = (movement.tipo === "DEVOLUCION" ? "−" : "+") + formatHours(movement.horas);
+      hours.className = "num";
+      hours.textContent = (isReturn ? "−" : "+") + formatHours(movement.horas);
       var balance = document.createElement("td");
+      balance.className = "num balance-cell";
       balance.textContent = formatHours(movement.saldoResultante);
       var note = document.createElement("td");
+      note.className = "wrap";
       note.textContent = movement.detalle || "—";
       row.append(date, name, type, hours, balance, note);
       body.appendChild(row);
@@ -406,6 +462,8 @@
       return;
     }
 
+    var submitButton = event.submitter || byId("employee-form").querySelector("[type=submit]");
+    setBusy(submitButton, true, "Agregando…");
     fetchJson("/api/employees", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -417,6 +475,8 @@
       showMessage(byId("hours-message"), "Empleado agregado con saldo inicial de 0,00 horas.");
     }).catch(function (error) {
       showMessage(byId("hours-message"), "No se pudo agregar el empleado: " + error.message, true);
+    }).then(function () {
+      setBusy(submitButton, false);
     });
   }
 
@@ -463,6 +523,8 @@
       return;
     }
 
+    var submitButton = event.submitter;
+    setBusy(submitButton, true, "Guardando…");
     fetchJson("/api/movements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -480,6 +542,8 @@
       showMessage(byId("hours-message"), kind === "DEVOLUCION" ? "Devolución registrada y descontada del saldo." : "Horas acumuladas correctamente.");
     }).catch(function (error) {
       showMessage(byId("hours-message"), error.message || "No se pudo registrar el movimiento.", true);
+    }).then(function () {
+      setBusy(submitButton, false);
     });
   }
 
@@ -507,6 +571,8 @@
       return;
     }
 
+    var submitButton = event.submitter || byId("attendance-form").querySelector("[type=submit]");
+    setBusy(submitButton, true, "Guardando…");
     fetchJson("/api/attendance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -519,6 +585,8 @@
       showMessage(byId("attendance-message"), "Asistencia guardada para " + employee.nombre + ".");
     }).catch(function (error) {
       showMessage(byId("attendance-message"), "No se pudo guardar la asistencia: " + error.message, true);
+    }).then(function () {
+      setBusy(submitButton, false);
     });
   }
 
@@ -538,221 +606,249 @@
     return new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(date);
   }
 
-  var visionDemoResults = [
-    {
-      legajo: "20740",
-      nombre: "ALANCAY ALDO",
-      jornada: 8.0,
-      entrada: "13:26",
-      salida: "18:00",
-      estado: "Presente",
-      horasTrabajadas: 4.57,
-      diferencia: -3.43,
-      observacion: "Presente con horas faltantes a compensar (-3.43h)."
-    },
-    {
-      legajo: "65429",
-      nombre: "ALVARADO CINTIA",
-      jornada: 5.0,
-      entrada: "00:00",
-      salida: "05:03",
-      estado: "Presente",
-      horasTrabajadas: 5.05,
-      diferencia: 0.05,
-      observacion: "Presente con horas extra a favor (+0.05h)."
-    },
-    {
-      legajo: "426884",
-      nombre: "ACOSTA NICOLAS",
-      jornada: 5.0,
-      entrada: "10:41",
-      salida: "19:07",
-      estado: "Presente",
-      horasTrabajadas: 8.43,
-      diferencia: 3.43,
-      observacion: "Presente con horas extra a favor (+3.43h)."
-    },
-    {
-      legajo: "21097",
-      nombre: "BARRIENTOS SILVIA",
-      jornada: 8.0,
-      entrada: "—",
-      salida: "—",
-      estado: "Falta sin aviso",
-      horasTrabajadas: 0.0,
-      diferencia: -8.0,
-      observacion: "Sin registro de ingreso. Descuenta jornada contratada (8.0h)."
-    },
-    {
-      legajo: "63365",
-      nombre: "BARRIOS GONZALO",
-      jornada: 8.0,
-      entrada: "—",
-      salida: "—",
-      estado: "Falta sin aviso",
-      horasTrabajadas: 0.0,
-      diferencia: -8.0,
-      observacion: "Sin registro de ingreso. Descuenta jornada contratada (8.0h)."
-    },
-    {
-      legajo: "414770",
-      nombre: "CAÑETE ROMINA",
-      jornada: 5.0,
-      entrada: "09:53",
-      salida: "15:00",
-      estado: "Presente",
-      horasTrabajadas: 5.12,
-      diferencia: 0.12,
-      observacion: "Presente con horas extra a favor (+0.12h)."
-    },
-    {
-      legajo: "413492",
-      nombre: "CARRANZA ROBERTO",
-      jornada: 5.0,
-      entrada: "15:20",
-      salida: "21:30",
-      estado: "Presente",
-      horasTrabajadas: 6.17,
-      diferencia: 1.17,
-      observacion: "Presente con horas extra a favor (+1.17h). (Anotación +1 en libro)"
-    },
-    {
-      legajo: "420880",
-      nombre: "JORGE, MAXIMILIANO",
-      jornada: 5.0,
-      entrada: "16:00",
-      salida: "21:00",
-      estado: "Presente",
-      horasTrabajadas: 5.0,
-      diferencia: 0.0,
-      observacion: "Presente con cumplimiento exacto de jornada (5.0h)."
-    },
-    {
-      legajo: "55939",
-      nombre: "OBREGON DIEGO",
-      jornada: 8.0,
-      entrada: "06:42",
-      salida: "—",
-      estado: "Presente",
-      horasTrabajadas: 8.0,
-      diferencia: 0.0,
-      observacion: "Presente. Fichaje de salida no registrado; se computa jornada contratada estándar."
-    }
-  ];
+  // ---------- Cálculo a partir de las planillas reales ----------
+  var currentSheet = null;
+  var currentResults = [];
+
+  function getSheets() {
+    return (window.PLANILLAS || []).slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+  }
+
+  function toMinutes(hhmm) {
+    var parts = hhmm.split(":");
+    return Number(parts[0]) * 60 + Number(parts[1]);
+  }
+
+  // Lunes de la semana (la semana va de lunes a domingo).
+  function weekKey(fecha) {
+    var d = new Date(fecha + "T12:00:00");
+    var day = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - day);
+    return d.toISOString().slice(0, 10);
+  }
+
+  // Regla de franco: el primer día sin registro de la semana es el franco (neutro);
+  // los siguientes días vacíos de esa misma semana son faltas sin aviso.
+  function isFranco(legajo, sheet) {
+    var wk = weekKey(sheet.fecha);
+    var blanks = getSheets().filter(function (s) {
+      return weekKey(s.fecha) === wk && s.noVisibles.indexOf(legajo) === -1 && !s.registros[legajo];
+    });
+    return blanks.length > 0 && blanks[0].fecha === sheet.fecha;
+  }
+
+  function computeSheet(sheet) {
+    var rows = [];
+    (window.EMPLEADOS_LOCAL || []).forEach(function (emp) {
+      if (sheet.noVisibles.indexOf(emp.legajo) !== -1) return;
+      var raw = sheet.registros[emp.legajo];
+      var row = { legajo: emp.legajo, nombre: emp.nombre, jornada: emp.jornada, entrada: "—", salida: "—" };
+      if (!raw) {
+        if (isFranco(emp.legajo, sheet)) {
+          row.estado = "Franco"; row.horasTrabajadas = 0; row.diferencia = 0;
+          row.observacion = "Renglón vacío: primer día libre de la semana, se toma como franco.";
+        } else {
+          row.estado = "Falta sin aviso"; row.horasTrabajadas = 0; row.diferencia = -emp.jornada;
+          row.observacion = "Sin registro y ya tuvo franco esta semana. Descuenta " + emp.jornada + " h.";
+        }
+      } else {
+        var parts = raw.split("-");
+        row.entrada = parts[0];
+        row.estado = "Presente";
+        if (!parts[1]) {
+          row.horasTrabajadas = emp.jornada; row.diferencia = 0;
+          row.observacion = "Olvidó firmar la salida: se computa la jornada de contrato.";
+        } else {
+          row.salida = parts[1];
+          var mins = toMinutes(parts[1]) - toMinutes(parts[0]);
+          if (mins < 0) mins += 24 * 60; // turno que cruza medianoche
+          row.horasTrabajadas = roundHours(mins / 60);
+          row.diferencia = roundHours(row.horasTrabajadas - emp.jornada);
+          row.observacion = row.diferencia > 0 ? "Horas a favor (+" + row.diferencia + " h)."
+            : row.diferencia < 0 ? "Horas en contra (" + row.diferencia + " h)." : "Jornada exacta.";
+        }
+      }
+      rows.push(row);
+    });
+    return rows;
+  }
+
+  function fillSheetSelect() {
+    var select = byId("sheet-select");
+    select.replaceChildren();
+    getSheets().forEach(function (sheet) {
+      var opt = document.createElement("option");
+      opt.value = sheet.fecha;
+      opt.textContent = sheet.titulo;
+      select.appendChild(opt);
+    });
+    loadRealSheet();
+  }
 
   function loadRealSheet() {
-    byId("img-step-1").src = "static/img/pdi_evidencias/01_original.jpg";
-    byId("img-step-2").src = "static/img/pdi_evidencias/02_perspectiva_corregida.jpg";
-    byId("img-step-3").src = "static/img/pdi_evidencias/03_binarizada_otsu.jpg";
-    byId("img-step-4").src = "static/img/pdi_evidencias/04_grilla_detectada.jpg";
+    var fecha = byId("sheet-select").value;
+    currentSheet = getSheets().find(function (s) { return s.fecha === fecha; }) || null;
+    if (!currentSheet) return;
+    byId("img-step-1").src = currentSheet.foto;
+    byId("vision-results-title").textContent = "Resultados · " + currentSheet.titulo;
     byId("vision-pipeline-display").classList.remove("hidden");
-    showMessage(byId("vision-message"), "Foto real de la planilla (Jueves 05/11) cargada. Hacé clic en 'Procesar con Visión Artificial'.");
+    byId("vision-results-table").classList.add("hidden");
+    byId("vision-summary").classList.add("hidden");
+    showMessage(byId("vision-message"), "Planilla " + currentSheet.titulo + " cargada. Elegí “Procesar planilla”.");
   }
 
   function handleCustomSheetUpload(event) {
     var file = event.target.files && event.target.files[0];
     if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      event.target.value = "";
+      showMessage(byId("vision-message"), "“" + file.name + "” no es una imagen. Subí una foto en JPG o PNG.", true);
+      return;
+    }
     var reader = new FileReader();
     reader.onload = function (e) {
       byId("img-step-1").src = e.target.result;
       byId("vision-pipeline-display").classList.remove("hidden");
-      showMessage(byId("vision-message"), "Foto '" + file.name + "' cargada en el visor. Hacé clic en 'Procesar con Visión Artificial'.");
+      showMessage(byId("vision-message"), "Foto “" + file.name + "” cargada. Elegí “Procesar planilla” para ver el resultado.");
+    };
+    reader.onerror = function () {
+      showMessage(byId("vision-message"), "No se pudo leer “" + file.name + "”. Probá con otra foto.", true);
     };
     reader.readAsDataURL(file);
   }
 
+  function createBadge(text, tone) {
+    var badge = document.createElement("span");
+    badge.className = "badge badge-" + tone;
+    badge.textContent = text;
+    return badge;
+  }
+
+  // Tono visual por estado de asistencia (siempre acompañado del texto).
+  function attendanceTone(estado) {
+    if (estado === "Presente") return "success";
+    if (estado === "Falta sin aviso") return "danger";
+    if (estado === "Falta con aviso" || estado === "Médico") return "warning";
+    return "neutral"; // Franco, Vacaciones
+  }
+
+  function formatSignedHours(value) {
+    var number = Number(value || 0);
+    var sign = number > 0 ? "+" : number < 0 ? "−" : "";
+    return sign + formatHours(Math.abs(number));
+  }
+
+  function createCell(text, className) {
+    var cell = document.createElement("td");
+    if (className) cell.className = className;
+    cell.textContent = text;
+    return cell;
+  }
+
   function processVisionSheet() {
+    if (!currentSheet) return;
+    currentResults = computeSheet(currentSheet);
     byId("vision-pipeline-display").classList.remove("hidden");
     byId("vision-results-table").classList.remove("hidden");
     byId("vision-summary").classList.remove("hidden");
 
     var tbody = byId("vision-results-body");
-    tbody.innerHTML = "";
+    tbody.replaceChildren();
 
-    visionDemoResults.forEach(function (row) {
+    currentResults.forEach(function (row) {
       var tr = document.createElement("tr");
-      var difFormatted = (row.diferencia > 0 ? "+" : "") + row.diferencia.toFixed(2) + " h";
-      var statusColor = row.estado === "Presente" ? "#10b981" : "#ef4444";
-
-      tr.innerHTML = "<td><code>" + row.legajo + "</code></td>" +
-        "<td><strong>" + row.nombre + "</strong></td>" +
-        "<td>" + row.jornada.toFixed(1) + "h</td>" +
-        "<td>" + row.entrada + "</td>" +
-        "<td>" + row.salida + "</td>" +
-        "<td><span style='color: " + statusColor + "; font-weight: bold;'>" + row.estado + "</span></td>" +
-        "<td>" + row.horasTrabajadas.toFixed(2) + " h</td>" +
-        "<td><strong style='color: " + (row.diferencia >= 0 ? "#10b981" : "#ef4444") + ";'>" + difFormatted + "</strong></td>" +
-        "<td><small>" + row.observacion + "</small></td>";
+      var status = document.createElement("td");
+      status.appendChild(createBadge(row.estado, attendanceTone(row.estado)));
+      var deltaClass = "num " + (row.diferencia > 0 ? "delta-positive" : row.diferencia < 0 ? "delta-negative" : "");
+      tr.append(
+        createCell(row.legajo, "legajo"),
+        createCell(row.nombre, "cell-strong"),
+        status,
+        createCell(formatHours(row.jornada), "num"),
+        createCell(row.entrada, "num"),
+        createCell(row.salida, "num"),
+        createCell(formatHours(row.horasTrabajadas), "num"),
+        createCell(formatSignedHours(row.diferencia), deltaClass),
+        createCell(row.observacion, "wrap")
+      );
       tbody.appendChild(tr);
     });
 
-    byId("vision-status-msg").innerHTML = "<p style='color: #10b981; font-weight: bold;'>✔ Planilla procesada con éxito mediante OpenCV.</p>" +
-      "<p style='font-size: 0.85rem; color: #cbd5e1;'>Se midió la densidad de tinta con umbral θ = 0.02. Podés volcar estos cálculos directamente al Banco de Horas con el botón de abajo.</p>";
+    var presentes = currentResults.filter(function (row) { return row.estado === "Presente"; }).length;
+    var faltas = currentResults.filter(function (row) { return row.estado === "Falta sin aviso"; }).length;
+    byId("v-count").textContent = String(currentResults.length);
+    byId("v-present").textContent = String(presentes);
+    byId("v-absent").textContent = String(faltas);
 
-    showMessage(byId("vision-message"), "Procesamiento completado: 8 empleados clasificados según jornada (8h / 5h) y presencia de firma.");
+    var status = byId("vision-status-msg");
+    status.replaceChildren();
+    var lead = document.createElement("p");
+    var strong = document.createElement("strong");
+    strong.textContent = "Resultados calculados desde la planilla.";
+    lead.append(strong, " " + currentSheet.titulo + ". Revisalos contra la foto antes de aplicarlos al banco de horas.");
+    status.appendChild(lead);
+
+    // La próxima acción principal pasa a ser "Aplicar".
+    byId("process-vision-btn").classList.replace("button-primary", "button-secondary");
+    byId("process-vision-btn").textContent = "Volver a procesar";
+
+    showMessage(byId("vision-message"), currentResults.length + " empleados calculados según su jornada (8 h o 5 h).");
   }
 
-  function applyVisionResultsToBank() {
-    var dateStr = "2026-11-05";
-    visionDemoResults.forEach(function (row) {
-      var emp = state.employees.find(function (e) {
-        return e.nombre.toUpperCase() === row.nombre.toUpperCase() || e.id === "emp-" + row.legajo;
-      });
-
+  function applySheet(sheet) {
+    state.appliedSheets = state.appliedSheets || [];
+    if (state.appliedSheets.indexOf(sheet.fecha) !== -1) return false;
+    var dateStr = sheet.fecha;
+    computeSheet(sheet).forEach(function (row) {
+      var emp = state.employees.find(function (e) { return e.id === "emp-" + row.legajo; });
       if (!emp) {
-        emp = { id: "emp-" + row.legajo, nombre: row.nombre };
+        emp = { id: "emp-" + row.legajo, legajo: row.legajo, nombre: row.nombre, jornada: row.jornada };
         state.employees.push(emp);
         state.balances[emp.id] = 0;
       }
-
       var currentBal = Number(state.balances[emp.id] || 0);
-
+      var detalle = sheet.titulo + ": " + row.observacion;
       if (row.diferencia > 0) {
         var newBal = roundHours(currentBal + row.diferencia);
         state.balances[emp.id] = newBal;
-        state.movements.unshift({
-          id: "mov-" + Date.now() + "-" + row.legajo,
-          empleadoId: emp.id,
-          empleadoNombre: emp.nombre,
-          tipo: "ACUMULACION",
-          horas: row.diferencia,
-          saldoResultante: newBal,
-          detalle: row.observacion,
-          fecha: dateStr + "T18:00:00"
-        });
+        state.movements.unshift({ id: "mov-" + dateStr + "-" + row.legajo, empleadoId: emp.id, empleadoNombre: emp.nombre,
+          tipo: "ACUMULACION", horas: row.diferencia, saldoResultante: newBal, detalle: detalle, fecha: dateStr + "T22:00:00" });
       } else if (row.diferencia < 0) {
-        var toDeduct = Math.min(currentBal, Math.abs(row.diferencia));
+        // El saldo nunca puede quedar negativo: se descuenta hasta lo disponible.
+        var toDeduct = roundHours(Math.min(currentBal, Math.abs(row.diferencia)));
         var resultingBal = roundHours(currentBal - toDeduct);
         state.balances[emp.id] = resultingBal;
         if (toDeduct > 0) {
-          state.movements.unshift({
-            id: "mov-" + Date.now() + "-" + row.legajo,
-            empleadoId: emp.id,
-            empleadoNombre: emp.nombre,
-            tipo: "DEVOLUCION",
-            horas: toDeduct,
-            saldoResultante: resultingBal,
-            detalle: row.observacion,
-            fecha: dateStr + "T18:00:00"
-          });
+          state.movements.unshift({ id: "mov-" + dateStr + "-" + row.legajo, empleadoId: emp.id, empleadoNombre: emp.nombre,
+            tipo: "DEVOLUCION", horas: toDeduct, saldoResultante: resultingBal, detalle: detalle, fecha: dateStr + "T22:00:00" });
         }
       }
-
-      state.attendance.unshift({
-        id: "att-" + Date.now() + "-" + row.legajo,
-        empleadoId: emp.id,
-        empleadoNombre: emp.nombre,
-        estado: row.estado,
-        fecha: dateStr
-      });
+      state.attendance.unshift({ id: "att-" + dateStr + "-" + row.legajo, empleadoId: emp.id, empleadoNombre: emp.nombre,
+        estado: row.estado, fecha: dateStr });
     });
+    state.appliedSheets.push(sheet.fecha);
+    return true;
+  }
 
-    if (state.mode === "demo") {
-      saveDemoState();
-    }
+  function finishApply(message) {
+    if (state.mode === "demo") saveDemoState();
     render();
+    showMessage(byId("vision-message"), message);
+  }
 
-    showMessage(byId("vision-message"), "¡Sincronización completa! Se actualizaron los saldos y asistencias de los 8 empleados en el Banco de Horas.");
+  function applyVisionResultsToBank() {
+    if (!currentSheet) return;
+    if (!applySheet(currentSheet)) {
+      showMessage(byId("vision-message"), "La planilla " + currentSheet.titulo + " ya fue aplicada; no se suma dos veces.", true);
+      return;
+    }
+    finishApply("Planilla " + currentSheet.titulo + " aplicada al banco de horas y a la asistencia.");
+  }
+
+  function applyAllSheets() {
+    var count = 0;
+    getSheets().forEach(function (sheet) { if (applySheet(sheet)) count += 1; });
+    finishApply(count ? count + " planillas aplicadas en orden de fecha." : "Todas las planillas ya estaban aplicadas.");
   }
 
   document.addEventListener("DOMContentLoaded", initialize);

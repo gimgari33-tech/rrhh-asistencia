@@ -9,34 +9,43 @@
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="static/js/firebase-config.js" onload="window.firebaseConfigLoaded = true" onerror="window.firebaseConfigLoaded = false"></script>
+  <script src="static/js/planillas.js"></script>
   <script src="static/js/app.js" defer></script>
 </head>
 <body>
   <main class="page-shell">
-    <section id="access-screen" class="access-card">
+    <!-- ============ Acceso ============ -->
+    <section id="access-screen" class="access-card" aria-labelledby="access-title">
       <div class="brand-mark" aria-hidden="true">RH</div>
-      <p class="eyebrow">RRHH · ASISTENCIA</p>
-      <h1>Control de empleados</h1>
-      <p class="intro">Registrá asistencia y consultá el banco de horas de cada persona.</p>
+      <p class="eyebrow">RRHH · Asistencia</p>
+      <h1 id="access-title">Control de empleados</h1>
+      <p class="intro">Registrá la asistencia y consultá el banco de horas de cada persona.</p>
 
-      <form id="login-form" class="stack-form">
-        <label for="email">Correo de acceso</label>
-        <input id="email" type="email" autocomplete="username" placeholder="nombre@empresa.com" required>
-        <label for="password">Contraseña</label>
-        <input id="password" type="password" autocomplete="current-password" required>
-        <button class="button button-primary" type="submit">Ingresar</button>
+      <form id="login-form" class="stack-form" novalidate>
+        <div class="field">
+          <label for="email">Correo</label>
+          <input id="email" type="email" autocomplete="username" placeholder="nombre@empresa.com" required>
+        </div>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button id="login-submit" class="button button-primary" type="submit">Ingresar</button>
       </form>
 
-      <div class="divider"><span>o</span></div>
-      <button id="demo-button" class="button button-secondary" type="button">Probar demo pública</button>
+      <p id="login-status" class="message" role="status" aria-live="polite"></p>
       <p id="login-error" class="message error" role="alert"></p>
+
+      <div class="divider"><span>o</span></div>
+      <button id="demo-button" class="button button-secondary" type="button">Entrar a la demo</button>
       <p class="privacy-note">La demo usa nombres ficticios y guarda los cambios solo en este navegador.</p>
     </section>
 
+    <!-- ============ Aplicación ============ -->
     <section id="app-screen" class="app-screen hidden">
       <header class="topbar">
         <div>
-          <p class="eyebrow">RRHH · ASISTENCIA</p>
+          <p class="eyebrow">RRHH · Asistencia</p>
           <h1>Control de empleados</h1>
         </div>
         <div class="topbar-actions">
@@ -48,47 +57,61 @@
 
       <div class="workspace">
         <nav class="sidebar" aria-label="Secciones">
-          <button class="nav-button active" data-target="attendance-panel" type="button">Asistencia</button>
+          <button class="nav-button active" data-target="attendance-panel" type="button" aria-current="page">Asistencia</button>
           <button class="nav-button" data-target="hours-panel" type="button">Banco de horas</button>
-          <button class="nav-button" data-target="vision-panel" type="button">📷 Escanear Planilla (PDI)</button>
+          <button class="nav-button" data-target="vision-panel" type="button">Escanear planilla</button>
         </nav>
 
         <div class="content-area">
-          <section id="attendance-panel" class="panel">
+          <!-- ---------- Asistencia ---------- -->
+          <section id="attendance-panel" class="panel" aria-labelledby="attendance-title">
             <div class="panel-heading">
-              <div>
-                <p class="eyebrow">REGISTRO DIARIO</p>
-                <h2>Asistencia</h2>
-                <p>Seleccioná a la persona, la fecha y el estado.</p>
-              </div>
+              <p class="eyebrow">Registro diario</p>
+              <h2 id="attendance-title">Asistencia</h2>
+              <p>Elegí a la persona, la fecha y el estado del día.</p>
             </div>
-            <form id="attendance-form" class="form-card">
-              <label for="attendance-employee">Empleado</label>
-              <select id="attendance-employee" required></select>
-              <label for="attendance-date">Fecha</label>
-              <input id="attendance-date" type="date" required>
-              <label for="attendance-status">Estado</label>
-              <select id="attendance-status" required>
-                <option value="Presente">Presente</option>
-                <option value="Franco">Franco</option>
-                <option value="Falta sin aviso">Falta sin aviso</option>
-                <option value="Falta con aviso">Falta con aviso</option>
-                <option value="Médico">Médico</option>
-                <option value="Vacaciones">Vacaciones</option>
-              </select>
+
+            <p class="notice readonly-note hidden">Tu usuario tiene acceso de <strong>solo lectura</strong>. Para registrar asistencia, pedile a un administrador (SUPERADMIN) que te habilite.</p>
+
+            <div id="empty-attendance" class="form-card empty-state hidden">
+              <strong>Todavía no hay empleados</strong>
+              Agregalos desde <button class="text-button" type="button" data-goto="hours-panel">Banco de horas</button> para poder registrar su asistencia.
+            </div>
+
+            <form id="attendance-form" class="form-card attendance-form">
+              <div class="field">
+                <label for="attendance-employee">Empleado</label>
+                <select id="attendance-employee" required></select>
+              </div>
+              <div class="field">
+                <label for="attendance-date">Fecha</label>
+                <input id="attendance-date" type="date" required>
+              </div>
+              <div class="field">
+                <label for="attendance-status">Estado</label>
+                <select id="attendance-status" required>
+                  <option value="Presente">Presente</option>
+                  <option value="Franco">Franco</option>
+                  <option value="Falta sin aviso">Falta sin aviso</option>
+                  <option value="Falta con aviso">Falta con aviso</option>
+                  <option value="Médico">Médico</option>
+                  <option value="Vacaciones">Vacaciones</option>
+                </select>
+              </div>
               <button class="button button-primary" type="submit">Guardar asistencia</button>
             </form>
             <p id="attendance-message" class="message" role="status"></p>
           </section>
 
-          <section id="hours-panel" class="panel hidden">
+          <!-- ---------- Banco de horas ---------- -->
+          <section id="hours-panel" class="panel hidden" aria-labelledby="hours-title">
             <div class="panel-heading">
-              <div>
-                <p class="eyebrow">SALDOS Y MOVIMIENTOS</p>
-                <h2>Banco de horas</h2>
-                <p>Las acumulaciones suman al saldo y las devoluciones descuentan horas disponibles.</p>
-              </div>
+              <p class="eyebrow">Saldos y movimientos</p>
+              <h2 id="hours-title">Banco de horas</h2>
+              <p>Las acumulaciones suman al saldo y las devoluciones lo descuentan. El saldo nunca puede quedar negativo.</p>
             </div>
+
+            <p class="notice readonly-note hidden">Tu usuario tiene acceso de <strong>solo lectura</strong>. Podés consultar saldos y movimientos; para registrarlos, pedile a un administrador (SUPERADMIN) que te habilite.</p>
 
             <div class="summary-grid">
               <article class="summary-card">
@@ -102,154 +125,166 @@
             </div>
 
             <div class="section-grid">
-              <form id="employee-form" class="form-card compact-card">
-                <h3>Agregar empleado</h3>
-                <label for="employee-name">Nombre</label>
-                <input id="employee-name" type="text" maxlength="100" placeholder="Nombre del empleado" required>
-                <button class="button button-secondary" type="submit">Crear banco en cero</button>
-              </form>
-
-              <form id="movement-form" class="form-card compact-card">
+              <form id="movement-form" class="form-card compact-card movement-form">
                 <h3>Registrar movimiento</h3>
-                <label for="movement-employee">Empleado</label>
-                <select id="movement-employee" required></select>
-                <label for="movement-hours">Horas</label>
-                <input id="movement-hours" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Ej. 2,5" required>
-                <label for="movement-note">Detalle (opcional)</label>
-                <input id="movement-note" type="text" maxlength="250" placeholder="Motivo del movimiento">
+                <div class="field">
+                  <label for="movement-employee">Empleado</label>
+                  <select id="movement-employee" required></select>
+                </div>
+                <div class="movement-fields">
+                  <div class="field">
+                    <label for="movement-note">Detalle <span class="field-hint">(opcional)</span></label>
+                    <input id="movement-note" type="text" maxlength="250" placeholder="Motivo del movimiento">
+                  </div>
+                  <div class="field">
+                    <label for="movement-hours">Horas</label>
+                    <input id="movement-hours" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" placeholder="2,50" required>
+                  </div>
+                </div>
                 <div class="button-row">
-                  <button class="button button-primary" type="submit" data-kind="ACUMULACION">Acumular</button>
-                  <button class="button button-warning" type="submit" data-kind="DEVOLUCION">Registrar devolución</button>
+                  <button class="button button-primary" type="submit" data-kind="ACUMULACION">Acumular horas</button>
+                  <button class="button button-secondary" type="submit" data-kind="DEVOLUCION">Registrar devolución</button>
                 </div>
               </form>
+
+              <form id="employee-form" class="form-card compact-card">
+                <h3>Agregar empleado</h3>
+                <p class="card-lead">Se crea con saldo inicial de 0,00 h.</p>
+                <div class="field">
+                  <label for="employee-name">Nombre y apellido</label>
+                  <input id="employee-name" type="text" maxlength="100" autocomplete="off" required>
+                </div>
+                <button class="button button-secondary" type="submit">Agregar empleado</button>
+              </form>
             </div>
+            <p id="hours-message" class="message" role="status"></p>
 
             <div class="table-card">
               <div class="table-heading">
                 <div>
-                  <h3>Saldo por empleado</h3>
-                  <p>Seleccioná un nombre para filtrar sus movimientos.</p>
+                  <h3 id="balances-title">Saldo por empleado</h3>
+                  <p>Elegí “Ver movimientos” para filtrar el historial de una persona.</p>
                 </div>
               </div>
-              <div class="table-scroll">
+              <div class="table-scroll" tabindex="0" role="region" aria-labelledby="balances-title">
                 <table>
-                  <thead><tr><th>Empleado</th><th>Saldo disponible</th><th>Acción</th></tr></thead>
+                  <thead><tr><th scope="col">Empleado</th><th scope="col" class="num">Saldo disponible</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
                   <tbody id="balances-body"></tbody>
                 </table>
               </div>
-              <p id="empty-employees" class="empty-state hidden">Todavía no hay empleados. Agregá uno para iniciar su banco de horas.</p>
+              <p id="empty-employees" class="empty-state hidden"><strong>Todavía no hay empleados</strong>Agregá uno para iniciar su banco de horas.</p>
             </div>
 
             <div class="table-card">
               <div class="table-heading">
                 <div>
                   <h3 id="movement-heading">Movimientos recientes</h3>
-                  <p>El historial muestra el saldo que quedó después de cada operación.</p>
+                  <p>Cada fila muestra el saldo que quedó después de la operación.</p>
                 </div>
-                <button id="show-all-movements" class="text-button hidden" type="button">Ver todos</button>
+                <button id="show-all-movements" class="text-button hidden" type="button">Ver todos los movimientos</button>
               </div>
-              <div class="table-scroll">
+              <div class="table-scroll" tabindex="0" role="region" aria-labelledby="movement-heading">
                 <table>
-                  <thead><tr><th>Fecha</th><th>Empleado</th><th>Movimiento</th><th>Horas</th><th>Saldo resultante</th><th>Detalle</th></tr></thead>
+                  <thead><tr><th scope="col">Fecha</th><th scope="col">Empleado</th><th scope="col">Tipo</th><th scope="col" class="num">Horas</th><th scope="col" class="num">Saldo resultante</th><th scope="col">Detalle</th></tr></thead>
                   <tbody id="movements-body"></tbody>
                 </table>
               </div>
-              <p id="empty-movements" class="empty-state hidden">Aún no hay movimientos registrados.</p>
+              <p id="empty-movements" class="empty-state hidden"><strong>Sin movimientos</strong>Todavía no se registraron acumulaciones ni devoluciones.</p>
             </div>
-            <p id="hours-message" class="message" role="status"></p>
           </section>
 
-          <section id="vision-panel" class="panel hidden">
+          <!-- ---------- Escanear planilla ---------- -->
+          <section id="vision-panel" class="panel hidden" aria-labelledby="vision-title">
             <div class="panel-heading">
-              <div>
-                <p class="eyebrow">VISIÓN ARTIFICIAL · PDI (PROCESAMIENTO DIGITAL DE IMÁGENES)</p>
-                <h2>Digitalizar Planilla de Asistencia Física</h2>
-                <p>Digitalizá la foto del libro de firmas diario mediante OpenCV: corrige perspectiva, elimina sombras con Otsu, detecta la cuadrícula morfológicamente y clasifica presentes/ausentes para impactar en el Banco de Horas.</p>
-              </div>
+              <p class="eyebrow">Planilla de firmas</p>
+              <h2 id="vision-title">Escanear planilla</h2>
+              <p>Subí la foto del libro de firmas para pasar la asistencia del día a la aplicación.</p>
             </div>
 
-            <div class="section-grid">
+            <p class="notice"><strong>Datos de las planillas reales.</strong> Las horas se calculan con la entrada y salida anotadas en cada foto y la jornada de contrato (8 h o 5 h). El primer renglón vacío de la semana cuenta como franco; los siguientes, como falta.</p>
+
+            <div class="section-grid vision-grid">
               <div class="form-card compact-card">
-                <h3>1. Cargar foto del libro de firmas</h3>
-                <p class="privacy-note">Podés cargar la foto real del libro manuscrito (Jueves 05/11) o subir una foto nueva desde tu computadora o celular.</p>
-                <div class="button-row" style="margin-top: 1rem; gap: 0.5rem; flex-wrap: wrap;">
-                  <button id="load-real-sheet-btn" class="button button-primary" type="button">📄 Cargar Foto Real (Jueves 05/11)</button>
-                  <label class="button button-secondary" style="cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
-                    📁 Subir otra foto
-                    <input id="upload-sheet-input" type="file" accept="image/*" style="display: none;">
+                <h3>1. Elegí la planilla del día</h3>
+                <p class="card-lead">Fotos reales del libro de firmas del local.</p>
+                <div class="field">
+                  <label for="sheet-select">Día</label>
+                  <select id="sheet-select"></select>
+                </div>
+                <div class="button-row">
+                  <label class="button button-secondary file-button">
+                    Subir foto
+                    <input id="upload-sheet-input" class="visually-hidden" type="file" accept="image/*">
                   </label>
                 </div>
-                <div style="margin-top: 1rem;">
-                  <button id="process-vision-btn" class="button button-primary" style="width: 100%;" type="button">⚡ Procesar con Visión Artificial (OpenCV)</button>
-                </div>
+                <p class="field-hint">Solo imágenes (JPG o PNG).</p>
+                <button id="process-vision-btn" class="button button-primary button-block" type="button">Procesar planilla</button>
               </div>
 
-              <div class="form-card compact-card" id="vision-status-card">
-                <h3>2. Estado del Procesamiento</h3>
-                <div id="vision-status-msg" style="padding: 0.5rem 0;">
-                  <p>Hacé clic en <strong>"Cargar Foto Real"</strong> y luego en <strong>"Procesar con Visión Artificial"</strong> para ver el pipeline completo y el cálculo automático de horas.</p>
+              <div class="form-card compact-card" id="vision-status-card" aria-live="polite">
+                <h3>2. Resultado</h3>
+                <div id="vision-status-msg">
+                  <p><strong>Todavía no hay resultados.</strong> Cargá una foto y elegí “Procesar planilla” para ver la asistencia detectada.</p>
                 </div>
-                <div id="vision-summary" class="hidden" style="margin-top: 0.5rem; border-top: 1px solid #334155; padding-top: 0.5rem;">
-                  <p><strong>Filas analizadas:</strong> <span id="v-count">9</span> empleados</p>
-                  <p><strong>Presentes:</strong> <span id="v-present" style="color: #10b981; font-weight: bold;">7</span> | <strong>Faltas sin aviso:</strong> <span id="v-absent" style="color: #ef4444; font-weight: bold;">2</span></p>
-                  <button id="apply-to-bank-btn" class="button button-primary" style="margin-top: 0.75rem; width: 100%;" type="button">💾 Aplicar al Banco de Horas y Asistencia</button>
+                <div id="vision-summary" class="hidden">
+                  <dl class="vision-stats">
+                    <div><dt>Filas leídas</dt><dd id="v-count">0</dd></div>
+                    <div><dt>Presentes</dt><dd id="v-present">0</dd></div>
+                    <div><dt>Faltas sin aviso</dt><dd id="v-absent">0</dd></div>
+                  </dl>
+                  <button id="apply-to-bank-btn" class="button button-primary button-block" type="button">Aplicar al banco de horas y asistencia</button>
+                  <button id="apply-all-btn" class="button button-secondary button-block" type="button">Aplicar todas las planillas</button>
                 </div>
               </div>
             </div>
 
-            <!-- Pipeline Visual: Antes y Después para la defensa de cátedra -->
-            <div id="vision-pipeline-display" class="table-card hidden" style="margin-top: 1.5rem;">
+            <div id="vision-pipeline-display" class="table-card hidden">
               <div class="table-heading">
                 <div>
-                  <h3>Pipeline de Visión Artificial (Demostración de Cátedra · M1, M2 y M3)</h3>
-                  <p>Transformaciones de imagen para pasar de la foto torcida y con sombras a datos estructurados.</p>
+                  <h3>Etapas del procesamiento</h3>
+                  <p>Cómo se pasa de la foto a una grilla legible. Las etapas 2 a 4 muestran la planilla de muestra.</p>
                 </div>
               </div>
-              <div class="section-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; padding: 1rem;">
-                <div style="text-align: center; background: #1e293b; padding: 0.75rem; border-radius: 8px;">
-                  <h4 style="font-size: 0.85rem; margin-bottom: 0.5rem; color: #94a3b8;">1. Foto Original</h4>
-                  <img id="img-step-1" src="static/img/pdi_evidencias/01_original.jpg" alt="Foto Original" style="max-width: 100%; height: 180px; object-fit: contain; border-radius: 4px; border: 1px solid #334155;">
-                  <p style="font-size: 0.75rem; color: #cbd5e1; margin-top: 0.4rem;">Foto inclinada de celular con sombras de iluminación.</p>
-                </div>
-                <div style="text-align: center; background: #1e293b; padding: 0.75rem; border-radius: 8px;">
-                  <h4 style="font-size: 0.85rem; margin-bottom: 0.5rem; color: #94a3b8;">2. Perspectiva Corregida</h4>
-                  <img id="img-step-2" src="static/img/pdi_evidencias/02_perspectiva_corregida.jpg" alt="Perspectiva" style="max-width: 100%; height: 180px; object-fit: contain; border-radius: 4px; border: 1px solid #334155;">
-                  <p style="font-size: 0.75rem; color: #cbd5e1; margin-top: 0.4rem;">Homografía de 4 puntos y warpPerspective.</p>
-                </div>
-                <div style="text-align: center; background: #1e293b; padding: 0.75rem; border-radius: 8px;">
-                  <h4 style="font-size: 0.85rem; margin-bottom: 0.5rem; color: #94a3b8;">3. Binarización Otsu</h4>
-                  <img id="img-step-3" src="static/img/pdi_evidencias/03_binarizada_otsu.jpg" alt="Binarización" style="max-width: 100%; height: 180px; object-fit: contain; border-radius: 4px; border: 1px solid #334155;">
-                  <p style="font-size: 0.75rem; color: #cbd5e1; margin-top: 0.4rem;">Umbral bimodal para remoción total de sombras y fondo.</p>
-                </div>
-                <div style="text-align: center; background: #1e293b; padding: 0.75rem; border-radius: 8px;">
-                  <h4 style="font-size: 0.85rem; margin-bottom: 0.5rem; color: #94a3b8;">4. Grilla Segmentada</h4>
-                  <img id="img-step-4" src="static/img/pdi_evidencias/04_grilla_detectada.jpg" alt="Grilla" style="max-width: 100%; height: 180px; object-fit: contain; border-radius: 4px; border: 1px solid #334155;">
-                  <p style="font-size: 0.75rem; color: #cbd5e1; margin-top: 0.4rem;">Morfología matemática (kernels rectangulares H y V).</p>
-                </div>
+              <div class="pipeline-grid">
+                <figure class="pipeline-step">
+                  <img id="img-step-1" src="static/img/pdi_evidencias/01_original.jpg" alt="Foto original de la planilla de firmas" loading="lazy">
+                  <figcaption><strong>1. Foto original</strong>Tomada con el celular, con inclinación y sombras.</figcaption>
+                </figure>
+                <figure class="pipeline-step">
+                  <img id="img-step-2" src="static/img/pdi_evidencias/02_perspectiva_corregida.jpg" alt="Planilla con la perspectiva corregida" loading="lazy">
+                  <figcaption><strong>2. Perspectiva corregida</strong>Se endereza la hoja a partir de sus cuatro esquinas.</figcaption>
+                </figure>
+                <figure class="pipeline-step">
+                  <img id="img-step-3" src="static/img/pdi_evidencias/03_binarizada_otsu.jpg" alt="Planilla en blanco y negro, sin sombras" loading="lazy">
+                  <figcaption><strong>3. Limpieza de sombras</strong>Se pasa a blanco y negro para separar tinta y fondo.</figcaption>
+                </figure>
+                <figure class="pipeline-step">
+                  <img id="img-step-4" src="static/img/pdi_evidencias/04_grilla_detectada.jpg" alt="Planilla con las filas y columnas detectadas" loading="lazy">
+                  <figcaption><strong>4. Grilla detectada</strong>Se ubican filas y columnas para leer cada celda.</figcaption>
+                </figure>
               </div>
             </div>
 
-            <!-- Tabla de Resultados Extraídos -->
-            <div id="vision-results-table" class="table-card hidden" style="margin-top: 1.5rem;">
+            <div id="vision-results-table" class="table-card hidden">
               <div class="table-heading">
                 <div>
-                  <h3>Resultados Extraídos y Cómputo del Banco de Horas (Jueves 05/11)</h3>
-                  <p>Clasificación automática: cálculo de horas efectivas vs jornada contractual (8h / 5h) y tolerancia a olvido de salida.</p>
+                  <h3 id="vision-results-title">Resultados · jueves 05/11</h3>
+                  <p>Horas trabajadas contra la jornada de contrato (8 h o 5 h). Si falta la salida, se computa la jornada completa.</p>
                 </div>
               </div>
-              <div class="table-scroll">
+              <div class="table-scroll" tabindex="0" role="region" aria-labelledby="vision-results-title">
                 <table>
                   <thead>
                     <tr>
-                      <th>Legajo</th>
-                      <th>Empleado</th>
-                      <th>Jornada</th>
-                      <th>Entrada</th>
-                      <th>Salida</th>
-                      <th>Estado</th>
-                      <th>Horas Trab.</th>
-                      <th>Dif. Banco Horas</th>
-                      <th>Observación de Negocio</th>
+                      <th scope="col">Legajo</th>
+                      <th scope="col">Empleado</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col" class="num">Jornada</th>
+                      <th scope="col" class="num">Entrada</th>
+                      <th scope="col" class="num">Salida</th>
+                      <th scope="col" class="num">Horas trabajadas</th>
+                      <th scope="col" class="num">Diferencia</th>
+                      <th scope="col">Observación</th>
                     </tr>
                   </thead>
                   <tbody id="vision-results-body"></tbody>
@@ -260,7 +295,7 @@
           </section>
         </div>
       </div>
-      <footer class="app-footer">El modo conectado usa la API Flask y Cloud Firestore. La demo pública guarda datos ficticios en este navegador.</footer>
+      <footer class="app-footer">El modo conectado usa la API Flask y Cloud Firestore. La demo guarda datos ficticios solo en este navegador.</footer>
     </section>
   </main>
 </body>
