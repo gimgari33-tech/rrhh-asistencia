@@ -672,6 +672,7 @@
             : row.diferencia < 0 ? "Horas en contra (" + row.diferencia + " h)." : "Jornada exacta.";
           if (row.diferencia > 0 && nov.extrasPagadas[emp.legajo]) {
             row.observacion = "Horas extra pagadas (+" + row.diferencia + " h). " + nov.extrasPagadas[emp.legajo] + ". No van al banco.";
+            row.extraPagada = row.diferencia;
             row.diferencia = 0;
           }
         }
@@ -681,7 +682,33 @@
     return rows;
   }
 
+  // Registro de horas extra que se pagan aparte (para controlar el pago).
+  function renderPaidExtras() {
+    var body = byId("paid-extras-body");
+    if (!body) return;
+    body.replaceChildren();
+    var total = 0;
+    getSheets().forEach(function (sheet) {
+      computeSheet(sheet).forEach(function (row) {
+        if (!row.extraPagada) return;
+        total += row.extraPagada;
+        var tr = document.createElement("tr");
+        tr.append(
+          createCell(sheet.titulo),
+          createCell(row.nombre, "cell-strong"),
+          createCell(row.entrada + " – " + row.salida, "num"),
+          createCell(formatHours(row.horasTrabajadas), "num"),
+          createCell(formatHours(row.jornada), "num"),
+          createCell("+" + formatHours(row.extraPagada), "num delta-positive")
+        );
+        body.appendChild(tr);
+      });
+    });
+    byId("paid-extras-total").textContent = formatHours(roundHours(total));
+  }
+
   function fillSheetSelect() {
+    renderPaidExtras();
     var select = byId("sheet-select");
     select.replaceChildren();
     getSheets().forEach(function (sheet) {

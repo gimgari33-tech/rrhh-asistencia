@@ -291,6 +291,29 @@
                 </table>
               </div>
             </div>
+            <div class="table-card">
+              <div class="table-heading">
+                <div>
+                  <h3 id="paid-extras-title">Horas extra a pagar (no van al banco)</h3>
+                  <p>Para controlar el pago. Total: <strong id="paid-extras-total">0,00 h</strong></p>
+                </div>
+              </div>
+              <div class="table-scroll" tabindex="0" role="region" aria-labelledby="paid-extras-title">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Día</th>
+                      <th scope="col">Empleado</th>
+                      <th scope="col" class="num">Horario</th>
+                      <th scope="col" class="num">Trabajadas</th>
+                      <th scope="col" class="num">Jornada</th>
+                      <th scope="col" class="num">Extra</th>
+                    </tr>
+                  </thead>
+                  <tbody id="paid-extras-body"></tbody>
+                </table>
+              </div>
+            </div>
             <p id="vision-message" class="message" role="status"></p>
           </section>
         </div>
