@@ -393,7 +393,7 @@
     "legajo": "414783",
     "dni": "43029364",
     "nombre": "SCHUCKMANN, LUDMILA",
-    "horasJornada": "8 horas",
+    "horasJornada": "5 horas",
     "fechaIngreso": "2021-10-22",
     "usuario": "alschuck",
     "telefono": "1173648814",
@@ -401,7 +401,7 @@
     "direccion": "San Juan 586 Pacheco 1617",
     "email": "alschuck@local.com",
     "rol": "empleado",
-    "horas_jornada_numero": 8.0,
+    "horas_jornada_numero": 5.0,
     "franco_semanal": "1 franco por semana (lunes a domingo)"
   },
   {

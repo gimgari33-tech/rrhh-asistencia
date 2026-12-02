@@ -1,4 +1,4 @@
-// Datos reales transcriptos de las fotos del libro de firmas del local.
+﻿// Datos reales transcriptos de las fotos del libro de firmas del local.
 // Formato de cada registro: "ENTRADA-SALIDA" ("06:50-15:00"). Si falta la salida: "06:50-".
 // Legajo ausente en "registros" = renglón vacío en la planilla (franco o falta).
 // "noVisibles": renglones que no aparecen en la foto (no se procesan).
@@ -33,7 +33,7 @@
     { legajo: "55939", nombre: "OBREGON, DIEGO", jornada: 8 },
     { legajo: "60034", nombre: "PAEZ, MARISA", jornada: 5 },
     { legajo: "55910", nombre: "PRIOR, ANDREA", jornada: 5 },
-    { legajo: "414783", nombre: "SCHUCKMANN, LUDMILA", jornada: 8 },
+    { legajo: "414783", nombre: "SCHUCKMANN, LUDMILA", jornada: 5 },
     { legajo: "13389", nombre: "TOLEDO, LUZ", jornada: 8 },
     { legajo: "14037", nombre: "TRINIDAD, MANUEL", jornada: 8 },
     { legajo: "53650", nombre: "VILLALBA, ABIGAIL", jornada: 8 },
