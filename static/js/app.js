@@ -1,7 +1,7 @@
 ﻿(function () {
   "use strict";
 
-  var STORAGE_KEY = "rrhh-asistencia-planillas-v3";
+  var STORAGE_KEY = "rrhh-asistencia-planillas-v4";
   var state = {
     mode: "demo",
     db: null,
@@ -288,6 +288,9 @@
     state.movements = data.movements;
     state.attendance = data.attendance || [];
     state.appliedSheets = data.appliedSheets || [];
+    // El banco se calcula automáticamente con todas las planillas cargadas.
+    getSheets().forEach(applySheet);
+    saveDemoState();
     state.filteredEmployeeId = null;
     showApplication("Demo pública");
   }
@@ -426,8 +429,9 @@
       var name = document.createElement("td");
       name.textContent = movement.empleadoNombre || (employeeById[movement.empleadoId] || {}).nombre || "Empleado";
       var isReturn = movement.tipo === "DEVOLUCION";
+      var isPaid = movement.tipo === "EXTRA_PAGADA";
       var type = document.createElement("td");
-      type.appendChild(createBadge(isReturn ? "Devolución" : "Acumulación", isReturn ? "warning" : "success"));
+      type.appendChild(createBadge(isPaid ? "Extra pagada" : isReturn ? "Devolución" : "Acumulación", isPaid ? "neutral" : isReturn ? "warning" : "success"));
       var hours = document.createElement("td");
       hours.className = "num";
       hours.textContent = (isReturn ? "−" : "+") + formatHours(movement.horas);
@@ -843,6 +847,11 @@
       }
       var currentBal = Number(state.balances[emp.id] || 0);
       var detalle = sheet.titulo + ": " + row.observacion;
+      if (row.extraPagada) {
+        // Se registra para control de pago, pero no modifica el saldo del banco.
+        state.movements.unshift({ id: "ext-" + dateStr + "-" + row.legajo, empleadoId: emp.id, empleadoNombre: emp.nombre,
+          tipo: "EXTRA_PAGADA", horas: row.extraPagada, saldoResultante: currentBal, detalle: detalle, fecha: dateStr + "T22:00:00" });
+      }
       if (row.diferencia > 0) {
         var newBal = roundHours(currentBal + row.diferencia);
         state.balances[emp.id] = newBal;
